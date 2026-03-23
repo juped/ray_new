@@ -8,7 +8,7 @@ defmodule Mix.Tasks.Ray.New do
   DynamicSupervisor at the top, and a per-instance Supervisor ready to
   start below the DynamicSupervisor.
 
-      mix ray.new NAME [--module ModuleName]
+  mix ray.new NAME [--module ModuleName]
 
   You can use --module to override the one derived from the directory
   name if it would be wrong.
@@ -83,6 +83,13 @@ defmodule Mix.Tasks.Ray.New do
     write_template(
       app_name,
       mod_name,
+      "README.md",
+      readme_template(app_name)
+    )
+
+    write_template(
+      app_name,
+      mod_name,
       ".gitignore",
       gitignore_template(app_name)
     )
@@ -104,8 +111,25 @@ defmodule Mix.Tasks.Ray.New do
   defp application_template(mod) do
     """
     defmodule #{mod} do
+      @moduledoc \"""
+      I am the top-level application module.
+
+      I provide the Application.start/2 callback, starting the TopSupervisor
+      with the global registry and the DynamicSupervisor over instances as
+      children. The TopSupervisor is :one_for_all because a failure in either
+      cannot be recovered from in isolation.
+
+      I also provide the via/2 helper to expand an instance ID and module
+      name into a :via tuple for addressing processes, and new/1 for
+      instantiating a new instance.
+      \"""
+
       use Application
 
+      @doc \"""
+      I am the Application.start/2 callback. I start the top supervisor and
+      the global process registry.
+      \"""
       @impl true
       def start(_type, _args) do
         children = [
@@ -120,6 +144,9 @@ defmodule Mix.Tasks.Ray.New do
         )
       end
 
+      @doc \"""
+      I start a new instance with the given instance ID string.
+      \"""
       def new(instance_id) do
         DynamicSupervisor.start_child(
           __MODULE__.InstancesSupervisor,
@@ -127,6 +154,9 @@ defmodule Mix.Tasks.Ray.New do
         )
       end
 
+      @doc \"""
+      I return the :via tuple for an instance ID and module name.
+      \"""
       def via(id, module) do
         {:via, Registry, {__MODULE__.Registry, {id, module}}}
       end
@@ -137,14 +167,26 @@ defmodule Mix.Tasks.Ray.New do
   defp supervisor_template(mod) do
     """
     defmodule #{mod}.Supervisor do
+      @moduledoc \"""
+      I am the top-level supervisor of an individual instance.
+      \"""
+
       import #{mod}
       use Supervisor
 
+      @doc \"""
+      I start and link the top-level instance supervisor. I must be passed
+      the keyword parameter :instance_id to name the instance.
+      \"""
       def start_link(opts) do
         id = opts[:instance_id]
         Supervisor.start_link(__MODULE__, opts, name: via(id, __MODULE__))
       end
 
+      @doc \"""
+      I am the Supervisor.init/1 callback. I must be passed the keyword
+      parameter :instance_id to name the instance.
+      \"""
       @impl true
       def init(opts) do
         id = opts[:instance_id]
@@ -159,10 +201,14 @@ defmodule Mix.Tasks.Ray.New do
   defp example_template(mod) do
     """
     defmodule Examples.E#{mod} do
+      @moduledoc \"""
+      I hold the examples for #{mod}.
+      \"""
+
       use ExExample
 
       defp rand_instance_id() do
-        :crypto.strong_rand_bytes(16)
+        :crypto.strong_rand_bytes(8)
         |> Base.encode16(case: :lower)
       end
 
@@ -212,7 +258,8 @@ defmodule Mix.Tasks.Ray.New do
 
       defp docs do
         [
-          main: "#{mod}"
+          main: "readme",
+          extras: ["README.md"]
         ]
       end
     end
@@ -252,6 +299,14 @@ defmodule Mix.Tasks.Ray.New do
 
     # Ignore package tarball (built via "mix hex.build").
     #{app}-*.tar
+    """
+  end
+
+  defp readme_template(app) do
+    """
+    * #{app}
+
+    I am #{app}, which has not yet been described.
     """
   end
 end
