@@ -304,7 +304,7 @@ defmodule Mix.Tasks.Ray.New do
 
   defp readme_template(app) do
     """
-    * #{app}
+    # #{app}
 
     I am #{app}, which has not yet been described.
     """
